@@ -1,0 +1,58 @@
+pipeline {
+  agent any
+
+  environment {
+    AWS_REGION   = 'ap-south-1'
+    ECR_REGISTRY = '602983921280.dkr.ecr.ap-south-1.amazonaws.com'
+    IMAGE_REPO   = 'project1-app'
+    APP_DIR      = 'project1-docker'
+  }
+
+  stages {
+    stage('Checkout') {
+      steps {
+        checkout scm
+        script {
+          env.GIT_SHA = sh(returnStdout: true, script: 'git rev-parse --short HEAD').trim()
+        }
+      }
+    }
+
+    stage('Test') {
+      steps {
+        sh '''
+          python3 -m venv .venv
+          .venv/bin/pip install -r $APP_DIR/requirements.txt pytest
+          cd $APP_DIR
+          ../.venv/bin/pytest
+        '''
+      }
+    }
+
+    stage('Build image') {
+      steps {
+        sh 'docker build -t $IMAGE_REPO:$GIT_SHA $APP_DIR'
+      }
+    }
+
+    stage('Tag and push') {
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'aws-ecr',
+                                          usernameVariable: 'AWS_ACCESS_KEY_ID',
+                                          passwordVariable: 'AWS_SECRET_ACCESS_KEY')]) {
+          sh '''
+            aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR_REGISTRY
+            docker tag $IMAGE_REPO:$GIT_SHA $ECR_REGISTRY/$IMAGE_REPO:$GIT_SHA
+            docker push $ECR_REGISTRY/$IMAGE_REPO:$GIT_SHA
+          '''
+        }
+      }
+    }
+  }
+
+  post {
+    always {
+      sh 'docker logout $ECR_REGISTRY || true'
+    }
+  }
+}
