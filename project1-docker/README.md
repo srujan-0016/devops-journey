@@ -38,3 +38,4 @@ The size comes mostly from the base image, so switching to Alpine cut it roughly
 Open /visits a few times, then run docker compose down and docker compose up -d.
 The count continues, because the data lives in the pgdata volume.
 Do not use docker compose down -v, because it deletes the volume.
+
